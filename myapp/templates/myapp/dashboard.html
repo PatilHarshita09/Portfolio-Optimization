@@ -1,0 +1,281 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{ page_title }}</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .main-container {
+            display: flex;
+            gap: 20px;
+            width: 95%;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .left-panel, .right-panel {
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+            background-color: #fff;
+            transition: all 0.3s ease;
+        }
+
+        .left-panel {
+            flex: 1;
+        }
+
+        .right-panel {
+            flex: 2;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            text-align: left;
+            min-height: 500px;
+        }
+        
+        .panel-content {
+            width: 100%;
+        }
+
+        h1 {
+            color: #2563eb;
+            font-size: 2.2rem;
+            margin-bottom: 10px;
+        }
+        
+        h2 {
+            color: #1e40af;
+            font-size: 1.5rem;
+            margin-top: 0;
+        }
+
+        p {
+            color: #555;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+
+        form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        input[type="text"] {
+            padding: 15px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        
+        button {
+            background-color: #2563eb;
+            color: white;
+            padding: 15px 25px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            transition: background-color 0.2s ease;
+        }
+
+        button:hover {
+            background-color: #1e40af;
+        }
+
+        /* ----- Result Dashboard Styles ----- */
+        .summary-section p {
+            font-size: 1.1rem;
+            font-weight: 500;
+            margin: 10px 0;
+        }
+        
+        .reasoning-item {
+            margin-bottom: 20px;
+        }
+
+        .reasoning-item strong {
+            display: block;
+            margin-bottom: 5px;
+            color: #2563eb;
+            font-size: 1.1rem;
+        }
+
+        #download-report {
+            background-color: #059669;
+            margin-top: 20px;
+        }
+        
+        #download-report:hover {
+            background-color: #047857;
+        }
+        
+        /* ----- Loading States ----- */
+        /* Spinner in the left panel */
+        #left-loading-spinner {
+            border: 5px solid #f3f3f3;
+            border-top: 5px solid #2563eb;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+            display: none; /* Initially hidden */
+        }
+        
+        /* Image placeholder in the right panel */
+        #right-loading-image {
+            display: none; /* Initially hidden */
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="main-container">
+        <div class="left-panel">
+            <div class="panel-content">
+                <h1>Financial AI Analyst</h1>
+                <p>Enter a query to get a stock price prediction.</p>
+                <form id="prediction-form">
+                    {% csrf_token %}
+                    <input type="text" id="query-input" name="query" placeholder="e.g., 'Predict the price for TCS in 6 months'" required>
+                    <button type="submit">Get Prediction</button>
+                </form>
+                <div id="left-success-message" style="display: none; color: #059669; font-weight: bold; margin-top: 15px;">
+                    ✅ Report loaded successfully!
+                </div>
+                <div id="left-loading-spinner"></div>
+            </div>
+        </div>
+
+        <div class="right-panel">
+            <img id="right-loading-image" src="{% static 'img2.jpg' %}" alt="Loading financial dashboard placeholder image">
+
+            <div id="results-dashboard" class="result" style="display: none; width: 100%;">
+                <div id="content-container">
+                    <h2>Prediction Summary</h2>
+                    <div id="summary-section">
+                        <p><strong>Return Value:</strong> <span id="return-value"></span></p>
+                        <p><strong>Confidence:</strong> <span id="confidence"></span></p>
+                    </div>
+                    <hr>
+                    
+                    <h3>Detailed Reasoning</h3>
+                    <div id="reasoning-container"></div>
+                    
+                    <hr>
+                    <button id="download-report">Download Report</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.9.3/html2pdf.bundle.min.js"></script>
+
+    <script>
+        document.getElementById('prediction-form').addEventListener('submit', async function(event) {
+            event.preventDefault();
+
+            document.getElementById('left-success-message').style.display = 'none';
+            const query = document.getElementById('query-input').value;
+            const csrftoken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+
+            //-------------loading indicators
+            document.getElementById('left-loading-spinner').style.display = 'block';
+            document.getElementById('results-dashboard').style.display = 'none';
+            document.getElementById('right-loading-image').style.display = 'block';
+
+            try {
+                const response = await fetch('/api/predict/', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRFToken': csrftoken,
+                    },
+                    body: JSON.stringify({ 'query': query }),
+                });
+
+                const data = await response.json();
+
+                // -----------Hide loading indicators
+                document.getElementById('left-loading-spinner').style.display = 'none';
+                document.getElementById('right-loading-image').style.display = 'none';
+
+                // results
+                document.getElementById('results-dashboard').style.display = 'block';
+
+                if (data.error) {
+                    document.getElementById('return-value').textContent = 'Error';
+                    document.getElementById('confidence').textContent = '';
+                    document.getElementById('reasoning-container').textContent = data.error;
+                } else {
+                    document.getElementById('left-success-message').style.display = 'block';
+                    document.getElementById('return-value').textContent = data.return_value;
+                    document.getElementById('confidence').textContent = data.confidence;
+
+                    if (data.reasoning) {
+                        let reasoningHTML = '';
+                        for (const [key, value] of Object.entries(data.reasoning)) {
+                            reasoningHTML += `
+                                <div class="reasoning-item">
+                                    <strong style="text-transform: capitalize;">${key.replace(/_/g, ' ')}:</strong>
+                                    <p>${value}</p>
+                                </div>
+                            `;
+                        }
+                        document.getElementById('reasoning-container').innerHTML = reasoningHTML;
+                    }
+                }
+            } catch (error) {
+                console.error('Fetch error:', error);
+                
+                // ---Hide loading indicators on error
+                document.getElementById('left-loading-spinner').style.display = 'none';
+                document.getElementById('right-loading-image').style.display = 'none';
+                document.getElementById('results-dashboard').style.display = 'block';
+
+                document.getElementById('return-value').textContent = 'Error';
+                document.getElementById('confidence').textContent = '';
+                document.getElementById('reasoning-container').textContent = 'An error occurred while getting the prediction.';
+            }
+        });
+
+        // ----PDF download using html2pdf.js
+        document.getElementById('download-report').addEventListener('click', function () {
+            const dashboard = document.getElementById('results-dashboard');
+            const opt = {
+                margin: 1,
+                filename: 'stock_prediction_report.pdf',
+                image: { type: 'jpg', quality: 0.98 },
+                html2canvas: { scale: 2 },
+                jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' }
+            };
+            html2pdf().set(opt).from(dashboard).save();
+        });
+    </script>
+</body>
+</html>
